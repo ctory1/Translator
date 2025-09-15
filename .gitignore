@@ -1,0 +1,50 @@
+# Node & general
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+package-lock.json
+
+# Build outputs
+dist/
+build/
+.cache/
+.parcel-cache/
+.eslintcache
+coverage/
+*.tsbuildinfo
+
+# Vite / Frontend app
+app/node_modules/
+app/dist/
+app/.vite/
+app/.output/
+
+# Server
+server/node_modules/
+server/dist/
+server/build/
+
+# Environment files
+.env
+.env.*
+server/.env
+app/.env
+
+# Logs
+logs/
+*.log
+*.log.*
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
