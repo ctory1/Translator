@@ -36,7 +36,8 @@ app.post("/api/translate", async (req, res) => {
 
     if (PROVIDER === "googletrans") {
       // Use local Python googletrans (unofficial) for ES->EN or arbitrary pairs
-      const cmd = process.env.PYTHON_BIN || "python3";
+      const isWin = process.platform === "win32";
+      const cmd = process.env.PYTHON_BIN || (isWin ? "python" : "python3");
       const args = [PY_SCRIPT, "--stdin", "--raw", "--to", target];
       // Allow passing explicit source if desired
       if (source) args.push("--src", source);

@@ -800,7 +800,12 @@ def enforce_formal(spanish_text):
     return text
 
 def spanish_translation(text):
-    """Translates given text to spanish"""
+    """Translate English text to Spanish (MX, formal).
+    Tries googletrans with explicit src='en' first. If the result appears
+    unchanged (common when googletrans fails silently), retries with
+    auto-detected source. Falls back to returning the original text if all
+    attempts fail, to avoid breaking callers.
+    """
     if Translator is None:
         raise RuntimeError(
             "googletrans is not installed. Please run: pip install googletrans==4.0.0rc1"
@@ -817,6 +822,18 @@ def spanish_translation(text):
         except Exception as e:
             last_err = e
             translate = Translator()  # new session and retry
+    # If empty or unchanged (likely failure), retry without explicit src
+    norm_in = text.strip().lower()
+    norm_out = out_text.strip().lower()
+    if (out_text == "" or norm_out == norm_in) and text.strip() != "":
+        try:
+            alt = Translator()
+            res2 = alt.translate(text, dest="es")
+            out_text2 = getattr(res2, "text", "") or ""
+            if out_text2.strip().lower() != norm_in:
+                out_text = out_text2
+        except Exception:
+            pass
     if out_text == "":
         # Fallback: return input unchanged if translation failed; avoid raising
         out_text = text
