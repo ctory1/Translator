@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Misc. • Torrance Casting</title>
+    <link rel="icon" type="image/svg+xml" href="/TorranceLogo2025.svg" />
+  </head>
+  <body>
+    <header class="site-header" role="banner">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="Torrance Translating home">
+          <img class="brand-mark" src="/TorranceLogo2025.svg" alt="" />
+          <span class="brand-name">Torrance Casting</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="/">Text-Translators</a>
+          <a href="/live-translation.html">Live-Translation</a>
+          <a href="/summarizer.html">Summarizer (Beta)</a>
+          <a href="/misc.html" aria-current="page">Misc.</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container" role="main">
+      <section class="page">
+        <h1 class="page-title">Misc. (Protected)</h1>
+        <p class="page-subtitle">Enter password to access live voice translation.</p>
+      </section>
+
+      <div id="gate" class="page" style="max-width: 520px;">
+        <label class="text-sm font-medium text-slate-800 mb-2 block" for="misc-pass">Password</label>
+        <div class="flex gap-2 items-center">
+          <input id="misc-pass" type="password" class="flex-1 border rounded px-3 py-2 text-sm" placeholder="Enter password" />
+          <button id="misc-pass-btn" class="px-3 py-2 rounded bg-blue-600 text-white text-sm">Unlock</button>
+        </div>
+        <p id="misc-pass-error" class="mt-2 text-sm text-red-600 hidden">Incorrect password.</p>
+      </div>
+
+      <section id="misc-content" class="page" aria-labelledby="voice-translate-heading" style="display:none;">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 id="voice-translate-heading" class="page-title" style="margin-top: 0;">Voice Translation (Protected)</h2>
+            <p class="text-sm text-slate-600">Same as Live-Translation with a hold-to-talk helper.</p>
+          </div>
+          <button
+            id="hold-talk-btn"
+            class="px-3 py-2 rounded bg-green-600 text-white text-sm"
+            title="Hold to translate EN→ES quickly"
+          >
+            Hold to talk (EN→ES)
+          </button>
+        </div>
+        <div id="voice-root"></div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/static.ts"></script>
+    <script type="module" src="/src/live-translation.tsx"></script>
+    <script>
+      (() => {
+        // Lightweight obfuscation; this is not strong security, but keeps the literal string out of view.
+        const PASS = String.fromCharCode(...[48,48,115,101,118,101,110,67,111,108,105,110]);
+        const gate = document.getElementById("gate");
+        const content = document.getElementById("misc-content");
+        const input = document.getElementById("misc-pass");
+        const btn = document.getElementById("misc-pass-btn");
+        const err = document.getElementById("misc-pass-error");
+        const holdBtn = document.getElementById("hold-talk-btn");
+
+        function reveal() {
+          gate.style.display = "none";
+          content.style.display = "block";
+        }
+
+        function resetGate() {
+          content.style.display = "none";
+          gate.style.display = "block";
+          if (input) input.value = "";
+        }
+
+        function checkPass() {
+          if ((input?.value || "").trim() === PASS) {
+            reveal();
+            err?.classList.add("hidden");
+          } else {
+            err?.classList.remove("hidden");
+          }
+        }
+
+        // No persistence: always prompt on load.
+        btn?.addEventListener("click", checkPass);
+        input?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            checkPass();
+          }
+        });
+
+        // Clear gate when navigating away/back
+        window.addEventListener("pagehide", resetGate);
+
+        const startHold = () => {
+          const ctl = window.voiceTranslatorCtl;
+          if (ctl?.startFastListening) ctl.startFastListening();
+        };
+        const stopHold = () => {
+          const ctl = window.voiceTranslatorCtl;
+          if (ctl?.stopFastListening) ctl.stopFastListening();
+        };
+
+        if (holdBtn) {
+          ["mousedown", "touchstart"].forEach((ev) => holdBtn.addEventListener(ev, startHold));
+          ["mouseup", "mouseleave", "touchend", "touchcancel"].forEach((ev) =>
+            holdBtn.addEventListener(ev, stopHold)
+          );
+        }
+      })();
+    </script>
+  </body>
+</html>

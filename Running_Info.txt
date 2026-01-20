@@ -1,0 +1,14 @@
+To run:
+.\Start-Translator.ps1 -Rebuild -ApiHost 0.0.0.0 -PublicHost 10.100.2.107
+
+
+
+To stop:
+
+.\Stop-Translator.ps1
+
+
+Verify both ports closed:
+
+netstat -ano | findstr LISTENING | findstr :3001
+netstat -ano | findstr LISTENING | findstr :8080

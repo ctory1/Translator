@@ -1,0 +1,41 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Live-Translation - Torrance Casting</title>
+    <link rel="icon" type="image/svg+xml" href="/TorranceLogo2025.svg" />
+    <!-- CSS is included via Vite by importing it in a tiny module -->
+  </head>
+  <body>
+    <header class="site-header" role="banner">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="Torrance Translating home">
+          <img class="brand-mark" src="/TorranceLogo2025.svg" alt="" />
+          <span class="brand-name">Torrance Casting</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="/">Text-Translators</a>
+          <a href="/live-translation.html" aria-current="page">Live-Translation</a>
+          <a href="summarizer.html">Summarizer (Beta)</a>
+          <a href="/misc.html">Misc.</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="root" class="container" role="main">
+      <section class="page">
+        <h1 class="page-title">Live-Translation</h1>
+        <p class="page-subtitle">Real-time translation tools and demos will appear here.</p>
+      </section>
+
+      <section class="page" aria-labelledby="voice-translate-heading">
+        <h2 id="voice-translate-heading" class="page-title" style="margin-top: 1.25rem;">Voice Translation (ES &lt;-&gt; EN)</h2>
+        <div id="voice-root"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/static.ts"></script>
+    <script type="module" src="/src/live-translation.tsx"></script>
+  </body>
+</html>
+

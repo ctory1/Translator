@@ -2,12 +2,28 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/TorranceLogo2025.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vite + React + TS</title>
+    <title>Torrance Translating</title>
   </head>
   <body>
-    <div id="root"></div>
+    <header class="site-header" role="banner">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="Torrance Translating home">
+          <img class="brand-mark" src="/TorranceLogo2025.svg" alt="" />
+          <span class="brand-name">Torrance Casting</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="/" aria-current="page">Text-Translators</a>
+          <a href="/live-translation.html">Live-Translation</a>
+          <a href="/summarizer.html">Summarizer (Beta)</a>
+          <a href="/misc.html">Misc.</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="root" class="container" role="main"></main>
+
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

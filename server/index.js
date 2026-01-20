@@ -41,7 +41,10 @@ app.post("/api/translate", async (req, res) => {
       const args = [PY_SCRIPT, "--stdin", "--raw", "--to", target];
       // Allow passing explicit source if desired
       if (source) args.push("--src", source);
-      const child = spawn(cmd, args, { cwd: path.dirname(PY_SCRIPT) });
+      const child = spawn(cmd, args, {
+        cwd: path.dirname(PY_SCRIPT),
+        env: { ...process.env, PYTHONUTF8: "1" },
+      });
       let stdout = "";
       let stderr = "";
       child.stdout.on("data", (d) => (stdout += d.toString("utf8")));
@@ -132,16 +135,33 @@ server.on("error", (err) => {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PY_SCRIPT = path.resolve(__dirname, "..", "SpanishTranslator_MX.py");
+const PY_SCRIPT_NI = path.resolve(__dirname, "..", "SpanishTranslator_NI.py");
+
+// Serve built frontend from app/dist on the same port (always register; files may appear later)
+const DIST_DIR = path.resolve(__dirname, "..", "app", "dist");
+app.use(express.static(DIST_DIR));
+// SPA fallback excluding API routes
+app.get(/^\/(?!api\/).*/, (req, res, next) => {
+  // Avoid intercepting missing static files before they exist
+  const indexPath = path.join(DIST_DIR, "index.html");
+  res.sendFile(indexPath, (err) => {
+    if (err) return next();
+  });
+});
 
 app.post("/api/translate-mx", async (req, res) => {
   try {
     const { text } = req.body || {};
     if (!text || !String(text).trim()) return res.json({ translated: "" });
 
-    // Prefer python3; fall back to python if needed
-    const cmd = process.env.PYTHON_BIN || "python3";
+  // Resolve Python executable: prefer env override; default to 'python' on Windows, 'python3' elsewhere
+  const isWin = process.platform === "win32";
+  const cmd = process.env.PYTHON_BIN || (isWin ? "python" : "python3");
     const args = [PY_SCRIPT, "--stdin"];
-    const child = spawn(cmd, args, { cwd: path.dirname(PY_SCRIPT) });
+  const child = spawn(cmd, args, {
+    cwd: path.dirname(PY_SCRIPT),
+    env: { ...process.env, PYTHONUTF8: "1" },
+  });
 
     let stdout = "";
     let stderr = "";
@@ -154,24 +174,89 @@ app.post("/api/translate-mx", async (req, res) => {
 
     // Timeout safeguard
     const timeoutMs = Number(process.env.PY_BRIDGE_TIMEOUT_MS) || 12000;
+    let responded = false;
+    const safeSend = (sender) => {
+      if (responded || res.headersSent) return;
+      responded = true;
+      try { sender(); } catch (_) {}
+    };
     const timeout = setTimeout(() => {
-      child.kill("SIGKILL");
+      try { child.kill("SIGKILL"); } catch (_) {}
+      safeSend(() => res.status(504).json({ error: "python_timeout" }));
     }, timeoutMs);
 
     child.on("close", (code) => {
       clearTimeout(timeout);
       if (code !== 0) {
         const msg = stderr && stderr.trim() ? stderr.trim() : `python_exit_${code}`;
-        return res.status(502).json({ error: msg });
+        return safeSend(() => res.status(502).json({ error: msg }));
       }
-      res.json({ translated: stdout.trim() });
+      safeSend(() => res.json({ translated: stdout.trim() }));
     });
 
     child.on("error", (err) => {
-      res.status(500).json({ error: `python_spawn_error: ${err.message}` });
+      safeSend(() => res.status(500).json({ error: `python_spawn_error: ${err.message}` }));
     });
   } catch (e) {
     console.error("/api/translate-mx failed:", e);
+    res.status(500).json({ error: "translation failed" });
+  }
+});
+
+app.post("/api/translate-ni", async (req, res) => {
+  try {
+    const { text } = req.body || {};
+    if (!text || !String(text).trim()) return res.json({ translated: "" });
+
+    // Resolve Python executable: prefer env override; default to 'python' on Windows, 'python3' elsewhere
+    const isWin = process.platform === "win32";
+    const cmd = process.env.PYTHON_BIN || (isWin ? "python" : "python3");
+    const args = [PY_SCRIPT_NI, "--stdin"];
+    const child = spawn(cmd, args, {
+      cwd: path.dirname(PY_SCRIPT_NI),
+      env: { ...process.env, PYTHONUTF8: "1" },
+    });
+
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d.toString("utf8")));
+    child.stderr.on("data", (d) => (stderr += d.toString("utf8")));
+
+    // Write input and close stdin
+    child.stdin.write(String(text));
+    child.stdin.end();
+
+    // Timeout safeguard
+    const timeoutMs = Number(process.env.PY_BRIDGE_TIMEOUT_MS) || 12000;
+    let responded = false;
+    const safeSend = (sender) => {
+      if (responded || res.headersSent) return;
+      responded = true;
+      try {
+        sender();
+      } catch (_) {}
+    };
+    const timeout = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch (_) {}
+      safeSend(() => res.status(504).json({ error: "python_timeout" }));
+    }, timeoutMs);
+
+    child.on("close", (code) => {
+      clearTimeout(timeout);
+      if (code !== 0) {
+        const msg = stderr && stderr.trim() ? stderr.trim() : `python_exit_${code}`;
+        return safeSend(() => res.status(502).json({ error: msg }));
+      }
+      safeSend(() => res.json({ translated: stdout.trim() }));
+    });
+
+    child.on("error", (err) => {
+      safeSend(() => res.status(500).json({ error: `python_spawn_error: ${err.message}` }));
+    });
+  } catch (e) {
+    console.error("/api/translate-ni failed:", e);
     res.status(500).json({ error: "translation failed" });
   }
 });

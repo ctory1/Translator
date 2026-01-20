@@ -6,7 +6,7 @@ type TranslateBody = {
   target?: string;
 };
 
-type Mode = "es-en" | "en-es-mx";
+type Mode = "es-en" | "en-es-mx" | "en-es-ni";
 
 export default function LiveTranslator() {
   const [input, setInput] = useState("");
@@ -15,6 +15,7 @@ export default function LiveTranslator() {
   const [error, setError] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const [mode, setMode] = useState<Mode>("es-en");
+
 
   // Simple debounce to avoid spamming the API while typing
   const debouncedInput = useDebounce(input, 350);
@@ -37,7 +38,9 @@ export default function LiveTranslator() {
     const p =
       mode === "es-en"
         ? translate({ text, source: "es", target: "en" }, controller.signal)
-        : translateMx({ text }, controller.signal);
+        : mode === "en-es-mx"
+        ? translateMx({ text }, controller.signal)
+        : translateNi({ text }, controller.signal);
 
     p.then((t) => setOutput(t))
       .catch((e: any) => {
@@ -48,17 +51,19 @@ export default function LiveTranslator() {
       .finally(() => setLoading(false));
   }, [debouncedInput, mode]);
 
+
   const leftLabel = mode === "es-en" ? "Spanish (input)" : "English (input)";
-  const rightLabel = mode === "es-en" ? "English (translation)" : "Spanish (MX, formal)";
+  const rightLabel = mode === "es-en" ? "English (translation)" : mode === "en-es-mx" ? "Spanish (MX, formal)" : "Spanish (NI, formal)";
   const placeholder = mode === "es-en" ? "Empieza a escribir en español..." : "Start typing in English...";
 
   return (
     <div className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-bold mb-4">Live Translator</h1>
+      <h1 className="text-2xl font-bold mb-4">Live Text Translator</h1>
 
-      <div className="mb-4 inline-flex rounded border overflow-hidden">
+      <div className="mb-4 inline-flex rounded border overflow-hidden bg-white shadow-sm" role="group" aria-label="Translation direction">
         <button
-          className={`px-3 py-1 text-sm ${mode === "es-en" ? "bg-blue-600 text-white" : "bg-white"}`}
+          className={`px-3 py-1 text-sm transition-colors ${mode === "es-en" ? "bg-blue-600 text-white font-semibold ring-1 ring-inset ring-blue-600" : "bg-white text-gray-700 hover:bg-gray-50"}`}
+          aria-pressed={mode === "es-en"}
           onClick={() => {
             setMode("es-en");
             setOutput("");
@@ -68,7 +73,8 @@ export default function LiveTranslator() {
           ES → EN
         </button>
         <button
-          className={`px-3 py-1 text-sm border-l ${mode === "en-es-mx" ? "bg-blue-600 text-white" : "bg-white"}`}
+          className={`px-3 py-1 text-sm border-l transition-colors ${mode === "en-es-mx" ? "bg-blue-600 text-white font-semibold ring-1 ring-inset ring-blue-600" : "bg-white text-gray-700 hover:bg-gray-50"}`}
+          aria-pressed={mode === "en-es-mx"}
           onClick={() => {
             setMode("en-es-mx");
             setOutput("");
@@ -78,6 +84,22 @@ export default function LiveTranslator() {
           EN → ES (MX)
         </button>
       </div>
+
+      <div className="mb-4 inline-flex rounded border overflow-hidden bg-white shadow-sm mt-2" role="group" aria-label="Translation direction (Nicaragua)">
+        <button
+          className={`px-3 py-1 text-sm transition-colors ${mode === "en-es-ni" ? "bg-blue-600 text-white font-semibold ring-1 ring-inset ring-blue-600" : "bg-white text-gray-700 hover:bg-gray-50"}`}
+          aria-pressed={mode === "en-es-ni"}
+          onClick={() => {
+            setMode("en-es-ni");
+            setOutput("");
+            setError(null);
+          }}
+        >
+          EN -&gt; ES (NI)
+        </button>
+      </div>
+
+      {/* Voice input moved to its own section on the Live-Translation page */}
 
       <div className="grid gap-4 md:grid-cols-2">
         <div>
@@ -134,6 +156,25 @@ async function translate(body: TranslateBody, signal?: AbortSignal): Promise<str
 
 async function translateMx(body: { text: string }, signal?: AbortSignal): Promise<string> {
   const resp = await fetch(`${API_BASE}/api/translate-mx`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!resp.ok) {
+    let message = `API error ${resp.status}`;
+    try {
+      const j = await resp.json();
+      if (typeof j?.error === "string" && j.error) message = j.error;
+    } catch (_) {}
+    throw new Error(message);
+  }
+  const data = (await resp.json()) as { translated?: string };
+  return data.translated ?? "";
+}
+
+async function translateNi(body: { text: string }, signal?: AbortSignal): Promise<string> {
+  const resp = await fetch(`${API_BASE}/api/translate-ni`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

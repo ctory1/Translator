@@ -1,5 +1,16 @@
+# -*- coding: utf-8 -*-
 import re
 import sys
+
+# Ensure UTF-8 stdio so accents and inverted marks render correctly
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    # Never fail just because the terminal can't be reconfigured
+    pass
 from typing import List, Tuple, Dict, Optional
 
 # Optional googletrans dependency (required for translation step)
@@ -799,6 +810,68 @@ def enforce_formal(spanish_text):
     text = convert_contigo_to_con_usted(text)
     return text
 
+
+# --- Specific fix: "como/cómo estás" -> "cómo está usted" (with proper accent) ---
+COMO_ESTAS_ANY_RE = re.compile(r"\b(c[oó]mo)\s+(est[aá]s|estas)\b", re.IGNORECASE)
+
+
+def convert_como_estas_to_usted_unicode(text: str) -> str:
+    """Normalize any 'como/cómo estás' phrase to 'cómo está usted', preserving capitalization of 'Cómo'."""
+    def _repl(m: re.Match) -> str:
+        como = m.group(1)
+        cap = como[:1].isupper()
+        como_out = "Cómo" if cap else "cómo"
+        return f"{como_out} está usted"
+    return COMO_ESTAS_ANY_RE.sub(_repl, text)
+
+
+def fix_question_punct_for_como_usted(text: str) -> str:
+    """Ensure sentences containing 'cómo está usted' use Spanish question marks: leading '¿' and trailing '?'"""
+    # Split into crude sentences, keeping delimiters
+    parts = re.split(r"([\.\!\?])", text)
+    if not parts:
+        return text
+    out_parts = []
+    for i in range(0, len(parts), 2):
+        seg = parts[i]
+        delim = parts[i + 1] if i + 1 < len(parts) else ""
+        if re.search(r"(?i)cómo está usted|como esta usted", seg):
+            # Ensure leading inverted question mark before the phrase
+            stripped = seg.lstrip()
+            lead_ws = seg[: len(seg) - len(stripped)]
+            if not stripped.startswith("¿"):
+                stripped = "¿" + stripped
+            seg = lead_ws + stripped
+            # Force trailing question mark
+            delim = "?"
+        out_parts.append(seg)
+        if i + 1 < len(parts):
+            out_parts.append(delim)
+    return "".join(out_parts)
+
+
+def normalize_questions_by_source(text: str, src_has_question: bool) -> str:
+    """If the source had no question mark, strip Spanish question punctuation.
+    - Remove leading inverted question marks
+    - Convert trailing '?' sentence delimiters to '.'
+    """
+    if src_has_question:
+        return text
+    parts = re.split(r"([\.\!\?])", text)
+    if not parts:
+        return text
+    out_parts = []
+    for i in range(0, len(parts), 2):
+        seg = parts[i]
+        delim = parts[i + 1] if i + 1 < len(parts) else ""
+        seg = seg.replace("¿", "")
+        if delim == "?":
+            delim = "."
+        out_parts.append(seg)
+        if i + 1 < len(parts):
+            out_parts.append(delim)
+    return "".join(out_parts)
+
 def spanish_translation(text):
     """Translate English text to Spanish (MX, formal).
     Tries googletrans with explicit src='en' first. If the result appears
@@ -837,10 +910,22 @@ def spanish_translation(text):
     if out_text == "":
         # Fallback: return input unchanged if translation failed; avoid raising
         out_text = text
+    # Track whether the source explicitly contained question/exclamation marks
+    src_has_question = "?" in text
+    src_has_exclaim = "!" in text
+
     # Regionalize to Mexican Spanish before enforcing formality
     result = apply_mexican_spanish_dialect(out_text)
     # First, enforce usted form and clitic/possessive rules
     formal = enforce_formal(result)
+    # Specific salutation fix: "como/cómo estás" -> "cómo está usted"
+    formal = convert_como_estas_to_usted_unicode(formal)
+    # Only add Spanish question punctuation if the original input had a question mark
+    if src_has_question:
+        formal = fix_question_punct_for_como_usted(formal)
+    else:
+        # If the English input had no '?', strip Spanish question punctuation
+        formal = normalize_questions_by_source(formal, src_has_question)
     # Then grammar & formatting cleanup (spacing, capitalization, list handling)
     return grammar_check(formal)
 

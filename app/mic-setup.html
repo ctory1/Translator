@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Enable Microphone • Torrance Translating</title>
+    <link rel="icon" type="image/svg+xml" href="/TorranceLogo2025.svg" />
+  </head>
+  <body>
+    <header class="site-header" role="banner">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="Torrance Translating home">
+          <img class="brand-mark" src="/TorranceLogo2025.svg" alt="" />
+          <span class="brand-name">Torrance Casting</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="/">Text-Translators</a>
+          <a href="/live-translation.html">Live-Translation</a>
+          <a href="/misc.html">Misc.</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container page" role="main">
+      <h1 class="page-title">Enable Microphone on HTTP</h1>
+      <p class="page-subtitle">For development or internal networks without HTTPS</p>
+
+      <section class="content" style="max-width: 48rem; margin: 1rem auto 0;">
+        <ol style="line-height:1.7; color:#334155;">
+          <li style="margin-bottom:0.75rem;">
+            Open Chrome flags: <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>
+          </li>
+          <li style="margin-bottom:0.75rem;">
+            Find and enable the <strong>Insecure origins treated as secure</strong> section.
+          </li>
+          <li style="margin-bottom:0.75rem;">
+            Add any addresses you want to ignore the secure origin policy for.
+            Include the protocol and (if needed) the port. Examples:
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:0.75rem;margin-top:0.5rem;">
+              <code>http://10.100.2.107:3001</code><br />
+              <code>http://your-internal-hostname:3001</code>
+            </div>
+          </li>
+          <li style="margin-bottom:0.75rem;">
+            Save and restart Chrome. Then return to the app and try enabling the microphone again.
+          </li>
+        </ol>
+
+        <p class="page-subtitle" style="margin-top:1rem;">
+          Note: For production deployments, use HTTPS instead. This flag is intended for local or internal testing.
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer" role="contentinfo">
+      <div class="container">
+        <p>Ac 2025 Torrance Casting. All rights reserved.</p>
+      </div>
+    </footer>
+    <script type="module" src="/src/static.ts"></script>
+  </body>
+  </html>
+

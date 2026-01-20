@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Summarizer (Beta) • Torrance Casting</title>
+    <link rel="icon" type="image/svg+xml" href="/TorranceLogo2025.svg" />
+    <style>
+      :root { --bg:#e5eeff; --card:#fff; --border:#d4dce7; --text:#111827; --muted:#6b7280; --accent:#0f766e; --danger:#b91c1c; }
+      body { margin:0; font-family: "Inter", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+      header { background:#fff; border-bottom:1px solid var(--border); }
+      .container { max-width: 1100px; margin:0 auto; padding:20px; }
+      .site-header .header-inner { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+      .brand { display:flex; align-items:center; gap:10px; color:var(--text); text-decoration:none; font-weight:700; }
+      nav a { margin-left:16px; text-decoration:none; color:#111827; font-weight:600; padding:6px 10px; border-radius:8px; }
+      nav a[aria-current="page"] { background:#e0ecff; color:#1d4ed8; }
+      .page { margin:18px 0; }
+      .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.04); }
+      .btn { border:1px solid var(--border); background:#fff; color:var(--text); border-radius:8px; padding:8px 12px; font-weight:600; cursor:pointer; }
+      .btn:disabled { opacity:0.5; cursor:not-allowed; }
+      .btn-primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+      .btn-danger { background:var(--danger); color:#fff; border-color:var(--danger); }
+      .status-dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+      .input, textarea { width:100%; border:1px solid var(--border); border-radius:10px; padding:10px; font-size:14px; }
+      textarea { min-height:160px; resize:vertical; font-family:monospace; }
+      .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+      .label { font-weight:600; margin-bottom:6px; display:block; }
+    </style>
+  </head>
+  <body>
+    <header class="site-header" role="banner">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="Torrance Translating home">
+          <img class="brand-mark" src="/TorranceLogo2025.svg" alt="" width="42" />
+          <span class="brand-name">Torrance Casting</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="/" >Text-Translators</a>
+          <a href="/live-translation.html">Live-Translation</a>
+          <a href="/summarizer.html" aria-current="page">Summarizer (Beta)</a>
+          <a href="/misc.html">Misc.</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container" role="main">
+      <section class="page">
+        <h1 class="page-title" style="margin:0 0 6px;font-size:26px;">Summarizer (Beta)</h1>
+        <p class="page-subtitle" style="margin:0;color:var(--muted);">Audio capture with quick local summarization.</p>
+      </section>
+
+      <section class="card" aria-label="Recorder and summarizer">
+        <div class="row" style="margin-bottom:12px;">
+          <button id="rec-btn" class="btn btn-primary">Start recording</button>
+          <button id="reset-btn" class="btn">Reset</button>
+          <div class="row" style="gap:8px;">
+            <span class="status-dot" id="rec-dot" style="background:#d1d5db;"></span>
+            <span id="rec-status" style="color:var(--muted); font-size:13px;">Idle</span>
+            <span id="rec-elapsed" style="color:var(--muted); font-size:13px;">0s</span>
+          </div>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <label class="label" for="transcript">Transcript</label>
+          <textarea id="transcript" placeholder="Spoken content will appear here..."></textarea>
+          <div class="row" style="justify-content:space-between; margin-top:6px; color:var(--muted); font-size:12px;">
+            <span id="word-count">0 words</span>
+            <button id="download-btn" class="btn" style="padding:6px 10px;">Download transcript</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:10px;" class="row">
+          <button id="summary-btn" class="btn btn-primary">Run summary</button>
+          <span id="summary-status" style="color:var(--muted); font-size:13px;"></span>
+        </div>
+
+        <div>
+          <label class="label" for="summary">Summary</label>
+          <textarea id="summary" placeholder="Summary appears here..."></textarea>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (() => {
+        const recBtn = document.getElementById("rec-btn");
+        const resetBtn = document.getElementById("reset-btn");
+        const dot = document.getElementById("rec-dot");
+        const statusEl = document.getElementById("rec-status");
+        const elapsedEl = document.getElementById("rec-elapsed");
+        const transcriptEl = document.getElementById("transcript");
+        const summaryEl = document.getElementById("summary");
+        const summaryBtn = document.getElementById("summary-btn");
+        const summaryStatus = document.getElementById("summary-status");
+        const downloadBtn = document.getElementById("download-btn");
+        const wordCountEl = document.getElementById("word-count");
+
+        let recog = null;
+        let recording = false;
+        let timer = null;
+        let startedAt = null;
+        let localTranscript = "";
+
+        function updateWordCount() {
+          const count = transcriptEl.value.trim() ? transcriptEl.value.trim().split(/\\s+/).length : 0;
+          wordCountEl.textContent = count + " words";
+        }
+
+        function setRecording(active) {
+          recording = active;
+          recBtn.textContent = active ? "Pause" : "Start recording";
+          recBtn.className = active ? "btn btn-danger" : "btn btn-primary";
+          dot.style.background = active ? "#ef4444" : "#d1d5db";
+          statusEl.textContent = active ? "Recording..." : "Idle";
+          if (active) startTimer(); else stopTimer();
+        }
+
+        function startTimer() {
+          if (timer) return;
+          startedAt = Date.now();
+          timer = setInterval(() => {
+            const diff = Math.floor((Date.now() - startedAt) / 1000);
+            elapsedEl.textContent = diff + "s";
+          }, 1000);
+        }
+        function stopTimer() { if (timer) { clearInterval(timer); timer=null; } }
+
+        function initRecog() {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) {
+            statusEl.textContent = "Speech recognition not supported in this browser.";
+            recBtn.disabled = true;
+            return null;
+          }
+          const r = new SR();
+          r.lang = "en-US";
+          r.continuous = true;
+          r.interimResults = true;
+          r.onresult = (ev) => {
+            let finalChunk = "", interimChunk = "";
+            for (let i = ev.resultIndex; i < ev.results.length; i++) {
+              const res = ev.results[i];
+              if (res.isFinal) finalChunk += res[0].transcript;
+              else interimChunk += res[0].transcript;
+            }
+            if (finalChunk) {
+              localTranscript += finalChunk + " ";
+            }
+            const combined = (localTranscript + " " + interimChunk).replace(/\\s+/g, " ").trimStart();
+            transcriptEl.value = combined;
+            updateWordCount();
+          };
+          r.onerror = () => setRecording(false);
+          r.onend = () => setRecording(false);
+          return r;
+        }
+
+        recBtn?.addEventListener("click", () => {
+          if (!recog) recog = initRecog();
+          if (!recog) return;
+          if (recording) {
+            try { recog.stop(); } catch {}
+            setRecording(false);
+          } else {
+            try { recog.start(); setRecording(true); } catch {}
+          }
+        });
+
+        resetBtn?.addEventListener("click", () => {
+          if (recog) { try { recog.stop(); } catch {} }
+          setRecording(false);
+          localTranscript = "";
+          transcriptEl.value = "";
+          summaryEl.value = "";
+          summaryStatus.textContent = "";
+          elapsedEl.textContent = "0s";
+          updateWordCount();
+        });
+
+        function summarize(text) {
+          const sentences = text
+            .split(/(?<=[.!?])\\s+/)
+            .map(s => s.trim())
+            .filter(Boolean);
+          if (!sentences.length) return "No transcript available to summarize.";
+          const scored = sentences.map((s, idx) => {
+            const len = s.split(/\\s+/).length;
+            let score = 0;
+            if (/because|therefore|so that|results?|impact/i.test(s)) score += 2;
+            if (/important|key|critical|need|must|should/i.test(s)) score += 1;
+            score += Math.min(len, 30) * 0.05;
+            return { s, score, idx };
+          }).sort((a,b)=> b.score - a.score || a.idx - b.idx);
+          const pick = scored.slice(0,3).map(x=>x.s);
+          return pick.join(" ");
+        }
+
+        summaryBtn?.addEventListener("click", () => {
+          const text = transcriptEl.value.trim();
+          if (!text) {
+            summaryStatus.textContent = "Nothing to summarize.";
+            return;
+          }
+          summaryStatus.textContent = "Summarizing...";
+          setTimeout(() => {
+            summaryEl.value = summarize(text);
+            summaryStatus.textContent = "Done.";
+          }, 50);
+        });
+
+        downloadBtn?.addEventListener("click", () => {
+          const blob = new Blob([transcriptEl.value || ""], { type:"text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "transcript.txt";
+          a.click();
+          URL.revokeObjectURL(url);
+        });
+
+        updateWordCount();
+      })();
+    </script>
+  </body>
+</html>
