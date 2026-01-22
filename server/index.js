@@ -15,6 +15,8 @@ app.use(express.json());
 
 // Choose a provider: "googletrans" | "google" | "openai"
 const PROVIDER = process.env.TRANSLATE_PROVIDER || "googletrans";
+const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "gemma3:1b";
 
 function withTimeout(ms = 8000) {
   const controller = new AbortController();
@@ -31,7 +33,7 @@ app.post("/api/translate", async (req, res) => {
     if (!text || !text.trim()) return res.json({ translated: "" });
 
     let translated = "";
-    const timeoutMs = Number(process.env.FETCH_TIMEOUT_MS) || 8000;
+    const timeoutMs = Number(process.env.FETCH_TIMEOUT_MS) || 20000;
     const t = withTimeout(timeoutMs);
 
     if (PROVIDER === "googletrans") {
@@ -112,6 +114,47 @@ app.post("/api/translate", async (req, res) => {
   } catch (e) {
     console.error("/api/translate failed:", e);
     const message = e?.name === "AbortError" ? "upstream timeout" : "translation failed";
+    res.status(502).json({ error: message });
+  }
+});
+
+// --- Summarization via Ollama (Gemma) ---
+app.post("/api/summarize", async (req, res) => {
+  try {
+    const { text } = req.body || {};
+    if (!text || !String(text).trim()) return res.json({ summary: "" });
+
+    console.log("[summarize] received text length:", String(text).length);
+
+    const prompt = `Summarize the transcript into concise bullet points.\n- Output only bullet sentences; no introductions, headers, decorative lines, or repeated hyphens.\n- MAX 3 bullets.\n- Do NOT repeat or rephrase the same idea; each bullet must be unique.\n- Each bullet MUST start with \"- \" (hyphen + space).\n- One sentence per bullet, max ~16 words.\n- Focus on outcomes, decisions, risks, next steps; omit greetings/filler/repetition.\nTranscript:\n${text}`;
+
+    const timeoutMs = Number(process.env.SUMMARIZE_TIMEOUT_MS) || 20000;
+    const t = withTimeout(timeoutMs);
+
+    const resp = await fetch(`${OLLAMA_URL}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: OLLAMA_MODEL,
+        prompt,
+        stream: false,
+        options: { temperature: 0.2 }
+      }),
+      signal: t.signal,
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => "");
+      throw new Error(`ollama_error_${resp.status}: ${errText}`);
+    }
+    const data = await resp.json();
+    t.clear();
+
+    const summary = data?.response?.trim?.() || "";
+    return res.json({ summary });
+  } catch (e) {
+    console.error("/api/summarize failed:", e);
+    const message = e?.name === "AbortError" ? "ollama timeout" : "summarization failed";
     res.status(502).json({ error: message });
   }
 });

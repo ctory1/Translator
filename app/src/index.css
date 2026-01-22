@@ -9,6 +9,8 @@ html {
   /* Force solid blue across the entire page */
   background: #dbeafe !important; /* blue-100/200 */
   background-color: #dbeafe !important;
+  /* Reserve scrollbar space so header/nav don't shift between pages */
+  scrollbar-gutter: stable both-edges;
 }
 body {
   min-height: 100vh;

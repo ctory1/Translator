@@ -9,6 +9,7 @@ export default defineConfig({
         main: 'index.html',
         live: 'live-translation.html',
         misc: 'misc.html',
+        summarizer: 'summarizer.html',
       },
     },
   },
