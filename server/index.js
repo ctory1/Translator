@@ -124,9 +124,13 @@ app.post("/api/summarize", async (req, res) => {
     const { text } = req.body || {};
     if (!text || !String(text).trim()) return res.json({ summary: "" });
 
-    console.log("[summarize] received text length:", String(text).length);
+    const MAX_WORDS = Number(process.env.SUMMARIZE_MAX_WORDS) || 5000;
+    const words = String(text).split(/\s+/);
+    const clippedText = words.length > MAX_WORDS ? words.slice(0, MAX_WORDS).join(" ") : String(text);
 
-    const prompt = `Summarize the transcript into concise bullet points.\n- Output only bullet sentences; no introductions, headers, decorative lines, or repeated hyphens.\n- MAX 3 bullets.\n- Do NOT repeat or rephrase the same idea; each bullet must be unique.\n- Each bullet MUST start with \"- \" (hyphen + space).\n- One sentence per bullet, max ~16 words.\n- Focus on outcomes, decisions, risks, next steps; omit greetings/filler/repetition.\nTranscript:\n${text}`;
+    console.log("[summarize] received text length:", String(text).length, "words:", words.length);
+
+    const prompt = `Summarize the transcript into concise bullet points.\n- Output only bullet sentences; no introductions, headers, decorative lines, or repeated hyphens.\n- MAX 3 bullets.\n- Do NOT repeat or rephrase the same idea; each bullet must be unique.\n- Each bullet MUST start with \"- \" (hyphen + space).\n- One sentence per bullet, max ~16 words.\n- Focus on outcomes, decisions, risks, next steps; omit greetings/filler/repetition.\n- Input is clipped to ${MAX_WORDS} words if long.\nTranscript:\n${clippedText}`;
 
     const timeoutMs = Number(process.env.SUMMARIZE_TIMEOUT_MS) || 20000;
     const t = withTimeout(timeoutMs);
@@ -138,7 +142,10 @@ app.post("/api/summarize", async (req, res) => {
         model: OLLAMA_MODEL,
         prompt,
         stream: false,
-        options: { temperature: 0.2 }
+        options: {
+          temperature: 0.2,
+          num_predict: 120, // cap output for faster responses
+        },
       }),
       signal: t.signal,
     });

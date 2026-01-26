@@ -159,6 +159,8 @@
           }
         });
 
+        transcriptEl.addEventListener("input", updateWordCount);
+
         resetBtn?.addEventListener("click", () => {
           if (recog) { try { recog.stop(); } catch {} }
           setRecording(false);
