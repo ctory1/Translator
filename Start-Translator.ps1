@@ -1,4 +1,4 @@
-param(
+﻿param(
   [int]$ApiPort = 3001,
   [string]$ApiHost = '0.0.0.0',   # 0.0.0.0 for LAN access; 127.0.0.1 for local only
   [string]$PublicHost = '' ,       # e.g., '10.100.2.107' for messages
@@ -32,12 +32,12 @@ function Resolve-Npm() {
 }
 $NpmPath = Resolve-Npm
 
-function Invoke-NpmChecked([string[]]$Args, [string]$WorkingDir) {
+function Invoke-NpmChecked([string[]]$NpmArgs, [string]$WorkingDir) {
   Push-Location $WorkingDir
   try {
-    & $NpmPath @Args
+    & $NpmPath @NpmArgs
     if ($LASTEXITCODE -ne 0) {
-      throw "npm $($Args -join ' ') failed with exit code $LASTEXITCODE in $WorkingDir"
+      throw "npm $($NpmArgs -join ' ') failed with exit code $LASTEXITCODE in $WorkingDir"
     }
   } finally {
     Pop-Location
@@ -48,10 +48,10 @@ function Install-NodeDeps([string]$Dir) {
   $lockFile = Join-Path $Dir 'package-lock.json'
   if (Test-Path $lockFile) {
     Write-Info "Installing dependencies with npm ci in $Dir ..."
-    Invoke-NpmChecked -Args @('ci') -WorkingDir $Dir
+    Invoke-NpmChecked -NpmArgs @('ci') -WorkingDir $Dir
   } else {
     Write-Warn "No package-lock.json in $Dir. Using npm install instead of npm ci."
-    Invoke-NpmChecked -Args @('install') -WorkingDir $Dir
+    Invoke-NpmChecked -NpmArgs @('install') -WorkingDir $Dir
   }
 }
 
@@ -101,7 +101,7 @@ if ($Rebuild -or -not (Test-Path (Join-Path $appDir 'dist'))) {
   # Single-port mode: use same-origin API
   $env:VITE_API_BASE = ""
   if (-not (Test-Path (Join-Path $appDir 'node_modules'))) { Install-NodeDeps -Dir $appDir }
-  Invoke-NpmChecked -Args @('run', 'build') -WorkingDir $appDir
+  Invoke-NpmChecked -NpmArgs @('run', 'build') -WorkingDir $appDir
 }
 
 Write-Info "Starting Translator API on ${ApiHost}:${ApiPort} ..."
@@ -152,3 +152,4 @@ Write-Info "Single-port mode active: UI and API share ${ApiPort}."
 
 
 Write-Host "Use Stop-Translator.ps1 to stop both processes." -ForegroundColor Green
+
