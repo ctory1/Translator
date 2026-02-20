@@ -32,6 +32,29 @@ function Resolve-Npm() {
 }
 $NpmPath = Resolve-Npm
 
+function Invoke-NpmChecked([string[]]$Args, [string]$WorkingDir) {
+  Push-Location $WorkingDir
+  try {
+    & $NpmPath @Args
+    if ($LASTEXITCODE -ne 0) {
+      throw "npm $($Args -join ' ') failed with exit code $LASTEXITCODE in $WorkingDir"
+    }
+  } finally {
+    Pop-Location
+  }
+}
+
+function Install-NodeDeps([string]$Dir) {
+  $lockFile = Join-Path $Dir 'package-lock.json'
+  if (Test-Path $lockFile) {
+    Write-Info "Installing dependencies with npm ci in $Dir ..."
+    Invoke-NpmChecked -Args @('ci') -WorkingDir $Dir
+  } else {
+    Write-Warn "No package-lock.json in $Dir. Using npm install instead of npm ci."
+    Invoke-NpmChecked -Args @('install') -WorkingDir $Dir
+  }
+}
+
 # Resolve Python launcher/binary: prefer 'python', else 'py' on Windows
 function Resolve-Python() {
   $cmd = (Get-Command 'python' -ErrorAction SilentlyContinue | Select-Object -First 1)
@@ -75,13 +98,10 @@ $ApiBase = "http://${PublicHost}:${ApiPort}"
 ## Frontend: build first so the server can serve app/dist on the same port
 if ($Rebuild -or -not (Test-Path (Join-Path $appDir 'dist'))) {
   Write-Info "Building frontend with API base $ApiBase ..."
-  Push-Location $appDir
-  try {
-    # Single-port mode: use same-origin API
-    $env:VITE_API_BASE = ""
-    if (-not (Test-Path (Join-Path $appDir 'node_modules'))) { & $NpmPath ci }
-    & $NpmPath run build
-  } finally { Pop-Location }
+  # Single-port mode: use same-origin API
+  $env:VITE_API_BASE = ""
+  if (-not (Test-Path (Join-Path $appDir 'node_modules'))) { Install-NodeDeps -Dir $appDir }
+  Invoke-NpmChecked -Args @('run', 'build') -WorkingDir $appDir
 }
 
 Write-Info "Starting Translator API on ${ApiHost}:${ApiPort} ..."
@@ -92,8 +112,7 @@ $backendEnv = @{
   'HOST' = $ApiHost;
 }
 if (-not (Test-Path (Join-Path $serverDir 'node_modules'))) {
-  Write-Info 'Installing backend dependencies (npm ci)...'
-  Push-Location $serverDir; try { & $NpmPath ci } finally { Pop-Location }
+  Install-NodeDeps -Dir $serverDir
 }
 # Windows PowerShell 5.1 does not support -Environment; set env vars for this process before launching
 $oldPort = $env:PORT; $oldHost = $env:HOST; $oldPy = $env:PYTHON_BIN; $oldProv = $env:TRANSLATE_PROVIDER

@@ -1,6 +1,7 @@
 param(
   [switch]$Force,
-  [int]$ApiPort = 3001
+  [int]$ApiPort = 3001,
+  [switch]$NoRestart
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,9 +47,106 @@ function Stop-ByPort([string]$name, [int]$port) {
   }
 }
 
+function Stop-TranslatorBackendByCommand([string]$repoRoot) {
+  $escapedRoot = [Regex]::Escape($repoRoot)
+  try {
+    $procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+      Where-Object {
+        ($_.Name -match '^(node|npm|npm\.cmd|powershell|pwsh)(\.exe)?$') -and
+        ($_.CommandLine -match $escapedRoot) -and
+        ($_.CommandLine -match '(server\\index\.js|npm\s+start|Start-Translator\.ps1)')
+      }
+  } catch {
+    $procs = @()
+  }
+
+  foreach ($p in $procs) {
+    try {
+      Write-Info "Stopping API fallback process (PID $($p.ProcessId)) ..."
+      if ($Force) { Stop-Process -Id $p.ProcessId -Force } else { Stop-Process -Id $p.ProcessId }
+    } catch {
+      Write-Warn "API: failed to stop fallback PID $($p.ProcessId)"
+    }
+  }
+}
+
+function Resolve-Git() {
+  $gitCmd = (Get-Command 'git.exe' -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+  if (-not $gitCmd) {
+    $gitCmd = (Get-Command 'git' -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+  }
+  if (-not $gitCmd) {
+    throw "'git' not found in PATH."
+  }
+  return $gitCmd
+}
+
 Kill-From-PidFile -name 'API' -pidFile (Join-Path $runDir 'api.pid')
 
 # Fallback: kill listeners on the API port
 Stop-ByPort -name 'API' -port $ApiPort
+# Fallback: kill likely backend processes started from this repo
+Stop-TranslatorBackendByCommand -repoRoot $root
 
-Write-Info 'Done.'
+Write-Info 'Stopped.'
+
+$startScript = Join-Path $root 'Start-Translator.ps1'
+if (-not (Test-Path $startScript)) {
+  Write-Err "Start script not found: $startScript"
+  throw "Cannot restart translator without Start-Translator.ps1"
+}
+
+try {
+  $git = Resolve-Git
+  Write-Info 'Force syncing with remote (overwrite local changes) ...'
+  Push-Location $root
+  try {
+    $upstream = "origin/main"
+    Write-Info "Sync target: $upstream"
+
+    & $git fetch --all --prune
+    if ($LASTEXITCODE -ne 0) { throw "git fetch failed with code $LASTEXITCODE" }
+
+    $before = (& $git rev-parse --short HEAD).Trim()
+    Write-Info "Before sync: $before"
+
+    & $git reset --hard $upstream
+    if ($LASTEXITCODE -ne 0) { throw "git reset --hard failed with code $LASTEXITCODE" }
+
+    # Remove untracked + ignored files to fully mirror upstream tree
+    & $git clean -fdx
+    if ($LASTEXITCODE -ne 0) { throw "git clean failed with code $LASTEXITCODE" }
+
+    # If repo uses submodules, force them to upstream commits too
+    & $git submodule sync --recursive
+    & $git submodule update --init --recursive --force
+    if ($LASTEXITCODE -ne 0) { throw "git submodule update failed with code $LASTEXITCODE" }
+
+    # If git-lfs exists, ensure large files are present
+    $gitLfs = (& $git lfs version 2>$null)
+    if ($LASTEXITCODE -eq 0) {
+      & $git lfs pull
+      if ($LASTEXITCODE -ne 0) { throw "git lfs pull failed with code $LASTEXITCODE" }
+    }
+
+    $after = (& $git rev-parse --short HEAD).Trim()
+    if ($before -eq $after) {
+      Write-Warn "Repo already matched upstream at $after (no tracked file changes to apply)."
+    } else {
+      Write-Info "After sync:  $after"
+    }
+  } finally {
+    Pop-Location
+  }
+} catch {
+  Write-Err "Unable to force-sync repo: $($_.Exception.Message)"
+  throw
+}
+
+if ($NoRestart) {
+  Write-Info 'NoRestart set. Pull/sync complete; skipping restart.'
+  return
+}
+
+Write-Info 'Starting translator with rebuild...'
+& $startScript -ApiPort $ApiPort -Rebuild
